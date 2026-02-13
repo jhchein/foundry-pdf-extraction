@@ -1,0 +1,9 @@
+project-spec/*
+.env
+.github
+examples/files
+examples/run_entry_summary.py
+docs/research
+.venv
+*.pyc
+__pycache__/
