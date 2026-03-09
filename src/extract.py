@@ -21,6 +21,7 @@ import asyncio
 import base64
 import json
 import logging
+import os
 from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
@@ -165,7 +166,7 @@ async def extract(
     schema: type[BaseModel],
     *,
     client: AzureOpenAI | None = None,
-    model: str = "gpt-5.1-chat",
+    model: str | None = None,
     endpoint: str | None = None,
 ) -> ExtractionResult:
     """Extract structured data from a PDF using the Responses API.
@@ -181,7 +182,8 @@ async def extract(
         If *None*, a throwaway client is created for this single call (handy for
         one-shot usage but slower for batches).
     model:
-        The deployment name (default ``gpt-5.1-chat``).
+        The deployment name. Falls back to ``MODEL_DEPLOYMENT_NAME`` and then
+        ``gpt-5.1-chat`` when omitted.
     endpoint:
         The Foundry project endpoint.  Falls back to ``AZURE_AI_PROJECT_ENDPOINT`` env var.
 
@@ -192,8 +194,9 @@ async def extract(
     """
     system_prompt = _load_system_prompt()
     b64 = _encode_pdf(pdf_path)
+    resolved_model = model or os.environ.get("MODEL_DEPLOYMENT_NAME") or "gpt-5.1-chat"
 
-    logger.info("Calling model=%s for %s", model, pdf_path.name)
+    logger.info("Calling model=%s for %s", resolved_model, pdf_path.name)
 
     # If no client was provided, create one for this single call.
     if client is None:
@@ -212,7 +215,7 @@ async def extract(
         response = await asyncio.to_thread(
             partial(
                 client.responses.create,
-                model=model,
+                model=resolved_model,
                 instructions=system_prompt,
                 input=[
                     {
@@ -249,7 +252,7 @@ async def extract(
         return ExtractionResult(
             status="success",
             data=data,
-            model=model,
+            model=resolved_model,
             usage=usage,
         )
 
@@ -257,6 +260,6 @@ async def extract(
         logger.exception("Extraction failed for %s", pdf_path.name)
         return ExtractionResult(
             status="error",
-            model=model,
+            model=resolved_model,
             error=str(exc),
         )
